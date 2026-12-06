@@ -119,6 +119,10 @@ export function sanitizeCommandCodeMessages(messages: Message[], targetModel?: s
 
   // 1 + 2. Normalize assistant tool calls.
   const seenCallIds = new Set<string>();
+  // Renamed ids must also be applied to the tool responses that answer them;
+  // otherwise the response keeps the old id and the OpenAI-shaped payload is
+  // still malformed (duplicate/orphan tool_call_id).
+  const renamesByMessage = new Map<number, Array<{ from: string; to: string; used: boolean }>>();
   for (let i = 0; i < working.length; i++) {
     const msg = working[i]!;
     if (msg.role !== "assistant" || !Array.isArray(msg.tool_calls)) continue;
@@ -139,10 +143,16 @@ export function sanitizeCommandCodeMessages(messages: Message[], targetModel?: s
         fixes.push(`Added missing tool_call.id at message ${i}`);
         modified = true;
       } else if (seenCallIds.has(tc.id)) {
-        const newId = `${tc.id}_dup_${j}`;
-        fixes.push(`Deduplicated tool_call.id ${tc.id} -> ${newId}`);
+        const from = tc.id;
+        let dupIndex = 1;
+        let newId = `${from}_dup_${j}`;
+        while (seenCallIds.has(newId)) newId = `${from}_dup_${j}_${dupIndex++}`;
+        fixes.push(`Deduplicated tool_call.id ${from} -> ${newId}`);
         tc.id = newId;
         modified = true;
+        const list = renamesByMessage.get(i) ?? [];
+        list.push({ from, to: newId, used: false });
+        renamesByMessage.set(i, list);
       }
       seenCallIds.add(tc.id!);
 
@@ -168,6 +178,24 @@ export function sanitizeCommandCodeMessages(messages: Message[], targetModel?: s
     const msg = working[i]!;
 
     if (msg.role === "assistant") {
+      // Apply id renames to the tool responses in this message's own block, so
+      // the answer follows the exact (unique) id it belongs to.
+      const renames = renamesByMessage.get(i);
+      if (renames && renames.length > 0) {
+        let k = i + 1;
+        while (k < working.length && working[k]!.role === "tool") {
+          const toolMsg = working[k]!;
+          const rename = renames.find((r) => !r.used && r.from === toolMsg.tool_call_id);
+          if (rename) {
+            rename.used = true;
+            toolMsg.tool_call_id = rename.to;
+            fixes.push(`Remapped tool response ${rename.from} -> ${rename.to} at index ${k}`);
+            modified = true;
+          }
+          k++;
+        }
+      }
+
       if (Array.isArray(msg.tool_calls)) {
         for (const tc of msg.tool_calls) {
           if (tc?.id) declaredSoFar.add(tc.id);

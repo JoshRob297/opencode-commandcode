@@ -172,6 +172,68 @@ describe("sanitizeCommandCodeMessages", () => {
     expect(res.fixes.some((f) => f.includes("Deduplicated tool_call.id"))).toBe(true);
   });
 
+  test("remaps tool responses when a repeated id is renamed (cross-message)", () => {
+    const messages = [
+      { role: "user", content: "go" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          { id: "call_shell_0", type: "function", function: { name: "shell", arguments: "{}" } },
+        ],
+      },
+      { role: "tool", tool_call_id: "call_shell_0", content: "first result" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          { id: "call_shell_0", type: "function", function: { name: "shell", arguments: "{}" } },
+        ],
+      },
+      { role: "tool", tool_call_id: "call_shell_0", content: "second result" },
+    ];
+
+    const res = sanitizeCommandCodeMessages(messages as any);
+    expect(res.modified).toBe(true);
+    // Nothing dropped, nothing synthetic: both calls keep a real answer.
+    expect(res.messages.length).toBe(5);
+    expect(res.fixes.some((f) => f.includes("Injected synthetic"))).toBe(false);
+
+    const callIds = res.messages
+      .filter((m) => m.role === "assistant")
+      .flatMap((m) => (m.tool_calls ?? []).map((c) => c.id));
+    expect(new Set(callIds).size).toBe(2);
+
+    // Every tool response id must be declared by the assistant right before it.
+    for (let i = 0; i < res.messages.length; i++) {
+      const m = res.messages[i]!;
+      if (m.role !== "tool") continue;
+      const declared = new Set((res.messages[i - 1]!.tool_calls ?? []).map((c) => c.id));
+      expect(declared.has(m.tool_call_id!)).toBe(true);
+    }
+  });
+
+  test("injects synthetic response when a renamed call has no answer in its block", () => {
+    const messages = [
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: "call_x", type: "function", function: { name: "a", arguments: "{}" } }],
+      },
+      { role: "tool", tool_call_id: "call_x", content: "ok" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: "call_x", type: "function", function: { name: "a", arguments: "{}" } }],
+      },
+    ];
+
+    const res = sanitizeCommandCodeMessages(messages as any);
+    const calls = res.messages.filter((m) => m.role === "assistant").flatMap((m) => m.tool_calls ?? []);
+    const toolIds = res.messages.filter((m) => m.role === "tool").map((m) => m.tool_call_id);
+    for (const call of calls) expect(toolIds).toContain(call.id);
+  });
+
   test("removes malformed tool_call entries without crashing", () => {
     const messages = [
       {

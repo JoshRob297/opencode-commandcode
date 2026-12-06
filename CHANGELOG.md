@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) - SemVer.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-05
+
+### Fixed
+- Sanitizer now remaps the tool responses that answer a deduplicated
+  `tool_call.id`. Renaming only the assistant call left the matching `role:tool`
+  message pointing at the old id, so the request was rejected again with
+  `400 invalid_request` ("The model server refused the request as malformed").
+  Reproduced after switching a long Antigravity history to
+  `deepseek/deepseek-v4.1-flash`: Antigravity had emitted `call_shell_0` in two
+  separate steps, and the repair produced an orphan/duplicate response.
+
 ## [1.2.0] - 2026-10-31
 
 ### Added

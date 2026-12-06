@@ -53,7 +53,10 @@ tail -20 "${COMMANDCODE_STATE_DIR:-$HOME/.local/state/opencode}/commandcode-sani
 - **Entries present around the failure** - the sanitizer repaired the payload and
   the request was rejected for a different reason. The `fixes` array lists exactly
   what was rewritten; a rejection after a repair usually means the upstream error
-  is unrelated to tool-call structure.
+  is unrelated to tool-call structure. Since 1.2.1 a `Deduplicated tool_call.id`
+  fix also rewrites that call's `role:tool` response (`Remapped tool response`),
+  so a `400` that persists right after a dedupe points at something else in the
+  body.
 - **No entries at all** - the request was structurally clean as far as the
   sanitizer is concerned. Common causes: a model that does not exist any more
   (see the retired-tier section), an unsupported field in the body, or a request
