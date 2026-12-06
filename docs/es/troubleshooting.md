@@ -53,7 +53,10 @@ tail -20 "${COMMANDCODE_STATE_DIR:-$HOME/.local/state/opencode}/commandcode-sani
 - **Hay entradas cerca del fallo** - el sanitizador reparo el payload y el request fue
   rechazado por otra razon. El array `fixes` lista exactamente que se reescribio; un
   rechazo posterior a una reparacion normalmente significa que el error upstream no
-  tiene que ver con la estructura de las llamadas de herramienta.
+  tiene que ver con la estructura de las llamadas de herramienta. Desde 1.2.1 una
+  correccion `Deduplicated tool_call.id` tambien reescribe la respuesta `role:tool`
+  de esa llamada (`Remapped tool response`), asi que un `400` que persiste justo
+  despues de un dedupe apunta a otra cosa en el cuerpo.
 - **No hay ninguna entrada** - el request estaba estructuralmente limpio para el
   sanitizador. Causas comunes: un modelo que ya no existe (ver la seccion de tiers
   retirados), un campo no soportado en el cuerpo, o un request que el plugin nunca vio
